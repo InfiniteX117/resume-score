@@ -1,0 +1,285 @@
+{
+  "version": "1.0.0",
+  "note": "黄金用例：输入 + 期望总分。规则版本变更（RULE_VERSION）时必须人工复核本文件的期望值。",
+  "cases": [
+    {
+      "id": "empty",
+      "name": "全空简历（所有维度缺失）",
+      "profile": {
+        "education": {}
+      },
+      "expected": {
+        "total": 60
+      }
+    },
+    {
+      "id": "vocational-no-experience",
+      "name": "专科在读、无实习、无技能标注",
+      "profile": {
+        "education": {
+          "school": "深圳信息职业技术学院",
+          "degree": "专科",
+          "major": "计算机应用技术"
+        },
+        "experiences": [],
+        "projects": [],
+        "skills": []
+      },
+      "expected": {
+        "total": 31.7
+      }
+    },
+    {
+      "id": "ben2-cs-one-intern",
+      "name": "二本计算机 + 一段中小厂后端实习 + 两个课程项目",
+      "profile": {
+        "education": {
+          "school": "湖北工程学院",
+          "degree": "本科",
+          "major": "软件工程",
+          "gpa": 3.4,
+          "gpaScale": 4
+        },
+        "experiences": [
+          {
+            "company": "某科技有限公司",
+            "role": "后端开发实习生",
+            "kind": "internship",
+            "start": "2025-07",
+            "end": "2025-11",
+            "relevance": "high",
+            "bullets": [
+              "用 Spring Boot 重写订单模块，接口 P99 从 800ms 降到 220ms",
+              "写了 40 个单元测试，覆盖率从 35% 提到 71%"
+            ]
+          }
+        ],
+        "projects": [
+          {
+            "name": "校园二手交易平台",
+            "role": "后端负责人",
+            "stack": [
+              "Java",
+              "Spring Boot",
+              "MySQL",
+              "Redis"
+            ],
+            "metrics": [
+              "每日 300 单",
+              "600 注册用户"
+            ],
+            "links": [
+              "https://github.com/demo/second-hand"
+            ],
+            "teamSize": 4,
+            "isOnline": false
+          },
+          {
+            "name": "图书管理系统（课程作业）",
+            "role": "独立完成",
+            "stack": [
+              "Java",
+              "MySQL"
+            ],
+            "teamSize": 1
+          }
+        ],
+        "skills": [
+          {
+            "name": "Java",
+            "evidence": "used"
+          },
+          {
+            "name": "Spring Boot",
+            "evidence": "used"
+          },
+          {
+            "name": "MySQL",
+            "evidence": "used"
+          },
+          {
+            "name": "Redis",
+            "evidence": "listed"
+          },
+          {
+            "name": "Git",
+            "evidence": "used"
+          },
+          {
+            "name": "Linux",
+            "evidence": "listed"
+          }
+        ],
+        "certificates": [
+          {
+            "name": "CET-4"
+          }
+        ],
+        "targetRole": "back_end"
+      },
+      "expected": {
+        "total": 61.3
+      }
+    },
+    {
+      "id": "c9-master-bigtech",
+      "name": "C9 硕士 + 大厂实习 + 完整技能栈",
+      "profile": {
+        "education": {
+          "school": "浙江大学",
+          "degree": "硕士",
+          "major": "计算机科学与技术",
+          "gpa": 3.9,
+          "gpaScale": 4,
+          "rankPct": 5
+        },
+        "experiences": [
+          {
+            "company": "某头部互联网公司",
+            "role": "后端开发实习生",
+            "kind": "internship",
+            "start": "2024-06",
+            "end": "2024-12",
+            "relevance": "high",
+            "bullets": [
+              "负责支付对账服务，日均处理 2000 万笔",
+              "主导一次慢查询治理，DB CPU 从 90% 降到 45%"
+            ]
+          }
+        ],
+        "projects": [
+          {
+            "name": "分布式限流组件",
+            "role": "核心开发",
+            "stack": [
+              "Java",
+              "Redis",
+              "Lua"
+            ],
+            "metrics": [
+              "QPS 10 万",
+              "P99 < 2ms"
+            ],
+            "links": [
+              "https://github.com/demo/ratelimit"
+            ],
+            "awards": [
+              "开源 1.2k star"
+            ],
+            "teamSize": 2,
+            "isOnline": true
+          }
+        ],
+        "skills": [
+          {
+            "name": "Java",
+            "evidence": "used"
+          },
+          {
+            "name": "Spring Boot",
+            "evidence": "used"
+          },
+          {
+            "name": "MySQL",
+            "evidence": "used"
+          },
+          {
+            "name": "Redis",
+            "evidence": "used"
+          },
+          {
+            "name": "Linux",
+            "evidence": "used"
+          },
+          {
+            "name": "Git",
+            "evidence": "used"
+          },
+          {
+            "name": "Docker",
+            "evidence": "listed"
+          },
+          {
+            "name": "Kafka",
+            "evidence": "listed"
+          }
+        ],
+        "certificates": [
+          {
+            "name": "CET-6"
+          }
+        ],
+        "targetRole": "back_end"
+      },
+      "expected": {
+        "total": 81.3
+      }
+    },
+    {
+      "id": "humanities-to-product",
+      "name": "文科（汉语言文学）投产品，辅修 + 运营实习",
+      "profile": {
+        "education": {
+          "school": "华东师范大学",
+          "degree": "本科",
+          "major": "汉语言文学",
+          "gpa": 3.2,
+          "gpaScale": 4,
+          "minor": [
+            "心理学"
+          ]
+        },
+        "targetRole": "product",
+        "experiences": [
+          {
+            "company": "某内容平台",
+            "role": "运营实习生",
+            "kind": "internship",
+            "start": "2025-03",
+            "end": "2025-08",
+            "relevance": "medium",
+            "bullets": [
+              "负责公众号选题，3 个月涨粉 2 万"
+            ]
+          }
+        ],
+        "projects": [
+          {
+            "name": "校园学习 App 需求调研",
+            "role": "产品助理",
+            "stack": [
+              "Axure",
+              "问卷星"
+            ],
+            "metrics": [
+              "回收 320 份问卷"
+            ],
+            "teamSize": 3
+          }
+        ],
+        "skills": [
+          {
+            "name": "Axure",
+            "evidence": "used"
+          },
+          {
+            "name": "用户调研",
+            "evidence": "used"
+          },
+          {
+            "name": "Figma",
+            "evidence": "listed"
+          }
+        ],
+        "certificates": [
+          {
+            "name": "CET-6"
+          }
+        ]
+      },
+      "expected": {
+        "total": 60.8
+      }
+    }
+  ]
+}

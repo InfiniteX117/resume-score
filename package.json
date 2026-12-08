@@ -1,0 +1,18 @@
+{
+  "name": "resume-score",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "在校大学生简历评分 - 确定性评分内核（P0）+ 本地实时评分页（P1）+ PDF 简历自动填表（P2）+ 报告导出与存档对比（P3）",
+  "scripts": {
+    "test": "node --test --test-isolation=none \"tests/*.test.ts\"",
+    "dev": "node scripts/serve.ts",
+    "score": "node scripts/score.ts",
+    "demo": "node scripts/score.ts --demo",
+    "parse-pdf": "node scripts/parse-pdf.ts",
+    "parse-resume": "node scripts/parse-resume.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "education": {
+    "school": "杭州电子科技大学",
+    "degree": "本科",
+    "major": "软件工程",
+    "gpa": 3.5,
+    "gpaScale": 4,
+    "rankPct": 20
+  },
+  "experiences": [
+    {
+      "company": "某电商公司",
+      "role": "前端开发实习生",
+      "kind": "internship",
+      "start": "2025-06",
+      "end": "2025-09",
+      "relevance": "high",
+      "bullets": ["重构商品详情页，首屏时间从 2.1s 降到 0.9s"]
+    },
+    {
+      "role": "ACM 集训队队长",
+      "kind": "campus",
+      "months": 12,
+      "bullets": ["带队 6 人，组织 20 次周赛"]
+    }
+  ],
+  "projects": [
+    {
+      "name": "校园组队小程序",
+      "role": "前端负责人",
+      "stack": ["Vue", "TypeScript", "Vite"],
+      "metrics": ["800 名注册用户"],
+      "links": ["https://github.com/example/team-up"],
+      "teamSize": 3,
+      "isOnline": true
+    }
+  ],
+  "skills": [
+    { "name": "JavaScript", "evidence": "used" },
+    { "name": "TypeScript", "evidence": "used" },
+    { "name": "Vue", "evidence": "used" },
+    { "name": "React", "evidence": "listed" },
+    { "name": "Webpack", "evidence": "listed" },
+    { "name": "Git", "evidence": "used" }
+  ],
+  "certificates": [{ "name": "CET-4" }],
+  "targetRole": "front_end"
+}
