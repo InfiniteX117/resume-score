@@ -12,7 +12,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { buildStatic, rewriteTsSpecifiers } from '../scripts/build-static.ts';
+import { buildStatic, rewriteEntryHtml, rewriteTsSpecifiers } from '../scripts/build-static.ts';
 
 test('rewriteTsSpecifiers 只改相对的 .ts 导入', () => {
   assert.equal(rewriteTsSpecifiers("import { a } from '../lib/x.ts';"), "import { a } from '../lib/x.js';");
@@ -24,6 +24,15 @@ test('rewriteTsSpecifiers 只改相对的 .ts 导入', () => {
   assert.equal(rewriteTsSpecifiers("import { d } from './d.js';"), "import { d } from './d.js';");
 });
 
+test('静态版入口页带「静态构建」标记，页面据此跳过 POST /api/parse-pdf', () => {
+  const html = rewriteEntryHtml('<html><head><base href="/web/" /></head><body></body></html>');
+  assert.ok(html.includes('<base href="./web/" />'), 'base 应该改成相对路径');
+  assert.ok(html.includes('name="resume-score-build" content="static"'), '缺少静态构建标记');
+  assert.ok(html.includes('</head>'), 'head 被破坏了');
+  // 没有 base 的页面也要能打标记
+  assert.ok(rewriteEntryHtml('<html></html>').includes('</html>'));
+});
+
 test('静态版产物：纯 JS、路径齐全、不打包 Node 专用模块', () => {
   const outDir = mkdtempSync(join(tmpdir(), 'resume-score-dist-'));
   try {
@@ -33,6 +42,9 @@ test('静态版产物：纯 JS、路径齐全、不打包 Node 专用模块', ()
     // 入口页与页面资源
     const index = readFileSync(join(outDir, 'index.html'), 'utf8');
     assert.ok(index.includes('<base href="./web/" />'), 'index.html 的 base 应该指向 ./web/');
+    assert.ok(index.includes('name="resume-score-build" content="static"'), 'index.html 缺少静态构建标记');
+    // web/index.html 是给本地服务端用的入口页，静态包里只保留根目录那一份
+    assert.ok(!existsSync(join(outDir, 'web/index.html')), '静态包不该重复生成 web/index.html');
     for (const file of ['web/app.js', 'web/styles.css', 'web/report-html.js', 'web/archive.js', 'web/pdf-browser.js']) {
       assert.ok(existsSync(join(outDir, file)), `缺少 ${file}`);
     }

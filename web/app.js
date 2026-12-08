@@ -1007,6 +1007,14 @@ function resetAll() {
 
 const MAX_PDF_BYTES = 8 * 1024 * 1024;
 
+/*
+ * 静态构建（npm run build）会在 index.html 的 <head> 里写一个 meta 标记。
+ * 有它就直接走浏览器解析：静态托管通常不响应 POST（既不给 405，也不报错，
+ * 请求就那么挂着），只靠 try/catch 是发现不了的。
+ */
+const STATIC_BUILD = document.querySelector('meta[name="resume-score-build"]')?.content === 'static';
+const PARSE_API_TIMEOUT_MS = 2500;
+
 function setImportStatus(text, tone = '') {
   const node = $('#import-status');
   node.hidden = !text;
@@ -1016,16 +1024,23 @@ function setImportStatus(text, tone = '') {
 }
 
 async function requestParsePdf(file) {
+  if (STATIC_BUILD) return parsePdfInBrowser(file);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PARSE_API_TIMEOUT_MS);
   let response = null;
   try {
     response = await fetch('/api/parse-pdf', {
       method: 'POST',
       headers: { 'content-type': 'application/pdf' },
       body: file,
+      signal: controller.signal,
     });
   } catch {
-    // 没有后端（静态托管在 GitHub Pages 时）：改在浏览器里解析
+    // 没有后端（静态托管），或者后端把请求挂住了：改在浏览器里解析
     return parsePdfInBrowser(file);
+  } finally {
+    clearTimeout(timer);
   }
 
   if (response.status === 404 || response.status === 405) return parsePdfInBrowser(file);

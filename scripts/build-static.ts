@@ -49,6 +49,16 @@ function transpileTs(source) {
   return rewriteTsSpecifiers(javascript);
 }
 
+/**
+ * 入口页改写：base 指向 ./web/，并在 head 里打上「静态构建」标记。
+ * 页面据此跳过 POST /api/parse-pdf（静态托管通常不响应 POST，会一直挂着）。
+ */
+export function rewriteEntryHtml(html) {
+  return html
+    .replace('<base href="/web/" />', '<base href="./web/" />')
+    .replace('</head>', '    <meta name="resume-score-build" content="static" />\n  </head>');
+}
+
 function emit(outDir, target, content) {
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, content, 'utf8');
@@ -83,8 +93,7 @@ export function buildStatic(options = {}) {
     if (name.endsWith('.ts') || name.endsWith('.map')) continue;
 
     if (name === 'index.html') {
-      const html = readFileSync(file, 'utf8').replace('<base href="/web/" />', '<base href="./web/" />');
-      written.push(emit(outDir, target, html));
+      // 入口页只在根目录生成一份（见下面第 3 步），web/ 下不再重复
       continue;
     }
     if (name.endsWith('.js')) {
@@ -95,10 +104,7 @@ export function buildStatic(options = {}) {
   }
 
   // 3) 入口页 + .nojekyll
-  const html = readFileSync(join(ROOT, 'web', 'index.html'), 'utf8').replace(
-    '<base href="/web/" />',
-    '<base href="./web/" />',
-  );
+  const html = rewriteEntryHtml(readFileSync(join(ROOT, 'web', 'index.html'), 'utf8'));
   written.push(emit(outDir, join(outDir, 'index.html'), html));
   written.push(emit(outDir, join(outDir, '.nojekyll'), ''));
 
