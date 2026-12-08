@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>简历评分 · 在校大学生简历打分</title>
+    <!--
+      页面由 `/` 提供，但资源都在 /web/ 下（服务端只对外提供 web / lib / data 三个目录）。
+      用 <base> 让 ./styles.css、./app.js 解析到 /web/，同时也让 app.js 里的
+      `../lib/scoring/index.ts` 解析到 /lib/...，避免在任何地方维护两份路径前缀。
+    -->
+    <base href="./web/" />
+    <link rel="stylesheet" href="./styles.css" />
+      <meta name="resume-score-build" content="static" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        简历评分<span class="brand-dot">·</span><span class="brand-sub">在校生 · 五维打分</span>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" id="btn-sample" class="btn btn-ghost">填入示例</button>
+        <button type="button" id="btn-reset" class="btn btn-ghost">清空</button>
+        <span class="topbar-sep" aria-hidden="true"></span>
+        <button type="button" id="btn-report" class="btn btn-ghost">导出报告</button>
+        <button type="button" id="btn-save-archive" class="btn btn-ghost">保存存档</button>
+        <button type="button" id="btn-load-archive" class="btn btn-ghost">载入存档</button>
+        <input type="file" id="f-archive" accept="application/json,.json" hidden />
+        <span class="rule-version" id="rule-version"></span>
+        <span class="toolbar-note" id="toolbar-note" role="status" aria-live="polite"></span>
+      </div>
+    </header>
+
+    <main class="layout">
+      <!-- ==================== 左栏：表单 ==================== -->
+      <section class="form-col">
+        <!-- 0. 从 PDF 简历导入 -->
+        <article class="card card-import">
+          <header class="card-head">
+            <h2>从 PDF 简历导入</h2>
+            <span class="chip">只填空位</span>
+          </header>
+
+          <div class="dropzone" id="dropzone" role="button" tabindex="0">
+            <input type="file" id="f-pdf" accept="application/pdf,.pdf" hidden />
+            <p class="dropzone-title">把简历 PDF 拖到这里，或点这里选文件</p>
+            <p class="dropzone-hint">文件只在这台电脑上解析，不会上传到任何服务器；你手填过的内容不会被覆盖。</p>
+          </div>
+
+          <p class="import-status" id="import-status" hidden></p>
+
+          <div class="import-result" id="import-result" hidden>
+            <p class="import-summary" id="import-summary"></p>
+            <ul class="import-hits" id="import-hits"></ul>
+            <ul class="import-notes" id="import-notes"></ul>
+          </div>
+
+          <details class="import-text" id="import-text" hidden>
+            <summary>看看识别出来的原文（哪里认错了，好对照着改）</summary>
+            <pre id="import-text-body"></pre>
+          </details>
+        </article>
+
+        <!-- 1. 学历 -->
+        <article class="card" data-dim-card="education">
+          <header class="card-head">
+            <h2>学历</h2>
+            <span class="chip chip-weight">权重 25%</span>
+            <span class="card-score" data-card-score="education"></span>
+          </header>
+
+          <div class="grid grid-2">
+            <label class="field">
+              <span class="field-label">学校</span>
+              <input
+                id="f-school"
+                data-bind="school"
+                list="dl-schools"
+                type="text"
+                autocomplete="off"
+                placeholder="例如：南京大学"
+              />
+            </label>
+            <label class="field">
+              <span class="field-label">层级（自动识别，可手动纠正）</span>
+              <select id="f-tier" data-bind="schoolTier">
+                <option value="">自动识别（按校名）</option>
+              </select>
+            </label>
+          </div>
+          <p class="hint" id="school-hint">院校库收录全国 2890 所高校：C9 / 985 / 211 / 双一流 为官方档，一本 / 二本为近似档。填了校名会自动把层级填进下拉。</p>
+
+          <div class="grid grid-2">
+            <label class="field">
+              <span class="field-label">学历层次</span>
+              <select data-bind="degree">
+                <option value="">未填写</option>
+                <option value="专科">专科（高职）</option>
+                <option value="本科">本科</option>
+                <option value="硕士">硕士</option>
+                <option value="博士">博士</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-label">培养方式</span>
+              <select data-bind="studyMode">
+                <option value="fullTime">普通全日制</option>
+                <option value="partTime">非全日制</option>
+                <option value="selfStudy">自考</option>
+                <option value="upgraded">专升本</option>
+              </select>
+            </label>
+          </div>
+
+          <details class="more">
+            <summary>更多（海外排名等）</summary>
+            <div class="grid grid-2">
+              <label class="field">
+                <span class="field-label">海外院校 QS 排名</span>
+                <input data-bind="qsRank" type="number" min="1" step="1" placeholder="仅海外院校需要" />
+              </label>
+            </div>
+            <p class="hint">规范未覆盖专科与海外：专科按 53 分；海外按 QS 前 100 / 101-300 / 301-500 / 500 外分别计 92 / 85 / 77 / 71。</p>
+          </details>
+        </article>
+
+        <!-- 2. 经验 -->
+        <article class="card" data-dim-card="experience">
+          <header class="card-head">
+            <h2>经验</h2>
+            <span class="chip chip-weight">权重 25%</span>
+            <span class="card-score" data-card-score="experience"></span>
+          </header>
+
+          <div class="sub-block">
+            <div class="sub-head">
+              <h3>实习经历</h3>
+              <button type="button" class="btn btn-mini" data-add-entry="internship">+ 加一段实习</button>
+            </div>
+            <div class="entry-list" id="list-internship"></div>
+            <label class="check">
+              <input type="checkbox" data-absent="internship" />
+              <span>确认没有实习经历</span>
+            </label>
+          </div>
+
+          <div class="sub-block">
+            <div class="sub-head">
+              <h3>校园实践（社团 / 学生工作 / 竞赛）</h3>
+              <button type="button" class="btn btn-mini" data-add-entry="campus">+ 加一段校园经历</button>
+            </div>
+            <div class="entry-list" id="list-campus"></div>
+            <label class="check">
+              <input type="checkbox" data-absent="campus" />
+              <span>确认没有校园实践</span>
+            </label>
+          </div>
+
+          <p class="hint">
+            时长按起止月份自动计算；只填月数也可以。勾选「确认没有」表示确实没有，不勾且留空表示暂未填写（两者计分不同）。
+            经验维度需要「实习」「校园」两类都勾选「确认没有」才按底分 15 计；只勾一类时，另一类仍按「未填写」的 60 分处理。
+          </p>
+        </article>
+
+        <!-- 3. 技能 -->
+        <article class="card" data-dim-card="skills">
+          <header class="card-head">
+            <h2>技能</h2>
+            <span class="chip chip-weight">权重 25%</span>
+            <span class="card-score" data-card-score="skills"></span>
+          </header>
+
+          <div class="grid grid-2">
+            <label class="field">
+              <span class="field-label">添加技能（回车确认）</span>
+              <input
+                id="f-skill-input"
+                list="dl-skills"
+                type="text"
+                autocomplete="off"
+                placeholder="例如：Java / React / SQL"
+              />
+            </label>
+            <div class="field">
+              <span class="field-label">证据强度</span>
+              <p class="hint hint-inline">每项技能都要标证据：用过 &gt; 有证书 &gt; 只是罗列。罗列太多且无证据会被判定「技能堆砌」。</p>
+            </div>
+          </div>
+          <div class="tags" id="skill-tags"></div>
+
+          <div class="sub-block">
+            <div class="sub-head">
+              <h3>证书 / 语言</h3>
+              <button type="button" class="btn btn-mini" id="btn-add-cert">+ 加一项</button>
+            </div>
+            <div class="entry-list" id="cert-list"></div>
+          </div>
+
+          <label class="check">
+            <input type="checkbox" data-absent="skills" />
+            <span>确认简历里没有任何技能项</span>
+          </label>
+        </article>
+
+        <!-- 4. 项目 -->
+        <article class="card" data-dim-card="projects">
+          <header class="card-head">
+            <h2>项目</h2>
+            <span class="chip chip-weight">权重 15%</span>
+            <span class="card-score" data-card-score="projects"></span>
+          </header>
+          <div class="sub-head">
+            <h3>项目经历</h3>
+            <button type="button" class="btn btn-mini" data-add-project>+ 加一个项目</button>
+          </div>
+          <div class="entry-list" id="project-list"></div>
+          <label class="check">
+            <input type="checkbox" data-absent="projects" />
+            <span>确认没有项目经历</span>
+          </label>
+          <p class="hint">最多 3 个项目计入聚合；写清楚你负责什么、有什么量化结果、有没有上线或开源链接。</p>
+        </article>
+
+        <!-- 5. 专业 -->
+        <article class="card" data-dim-card="major">
+          <header class="card-head">
+            <h2>专业</h2>
+            <span class="chip chip-weight">权重 10%</span>
+            <span class="card-score" data-card-score="major"></span>
+          </header>
+
+          <div class="grid grid-2">
+            <label class="field">
+              <span class="field-label">专业名称</span>
+              <input data-bind="major" list="dl-majors" type="text" autocomplete="off" placeholder="例如：软件工程" />
+            </label>
+            <div class="field">
+              <span class="field-label">GPA</span>
+              <div class="row-inline">
+                <input data-bind="gpa" type="number" step="0.01" min="0" placeholder="3.8" />
+                <span class="muted">/</span>
+                <input data-bind="gpaScale" type="number" step="0.1" min="0" placeholder="4.0" />
+              </div>
+            </div>
+          </div>
+
+          <details class="more">
+            <summary>更多（排名 / 辅修 / 相关课程）</summary>
+            <div class="grid grid-2">
+              <label class="field">
+                <span class="field-label">专业排名（前 %）</span>
+                <input data-bind="rankPct" type="number" step="1" min="0" max="100" placeholder="例如：10" />
+              </label>
+              <label class="field">
+                <span class="field-label">辅修 / 双学位（逗号分隔）</span>
+                <input data-bind="minor" type="text" placeholder="例如：统计学" />
+              </label>
+            </div>
+            <label class="field">
+              <span class="field-label">与目标方向相关的自修课程（逗号分隔）</span>
+              <input data-bind="relatedCourses" type="text" placeholder="例如：数据结构, 算法, 计算机网络" />
+            </label>
+            <p class="hint">对口度 ≥ 75 时，辅修与课程只作记录、不再额外加分；跨专业时才需要补强证据。</p>
+          </details>
+        </article>
+
+        <p class="form-foot muted">
+          本页不保存任何数据，刷新即清空。分数由本地内核计算，不上传、不联网。
+        </p>
+      </section>
+
+      <!-- ==================== 右栏：实时分数 ==================== -->
+      <aside class="panel" id="panel">
+        <div class="score-head">
+          <div class="score-main">
+            <div class="score-value" id="p-total">—</div>
+            <div class="score-sub">
+              <span class="score-decimal" id="p-total-decimal">0.0</span>
+              <span class="muted">/ 100</span>
+            </div>
+          </div>
+          <div class="grade" id="p-grade" data-band="">—</div>
+        </div>
+
+        <p class="panel-note" id="p-role-note"></p>
+
+        <ul class="dims" id="p-dims"></ul>
+
+        <section class="reasons">
+          <h3>为什么没满分</h3>
+          <ul id="p-reasons"></ul>
+        </section>
+
+        <section class="warnings" id="p-warnings" hidden></section>
+
+        <section class="compare" id="p-compare" hidden>
+          <div class="compare-head">
+            <h3>对比上一份</h3>
+          </div>
+          <p class="compare-meta" id="p-compare-meta"></p>
+          <p class="compare-total" id="p-compare-total"></p>
+          <ul class="compare-dims" id="p-compare-dims"></ul>
+          <div class="compare-actions">
+            <button type="button" class="btn btn-mini" id="btn-use-baseline">用这份存档覆盖表单</button>
+            <button type="button" class="btn btn-mini" id="btn-clear-compare">清除对比</button>
+          </div>
+        </section>
+
+        <label class="field panel-role">
+          <span class="field-label">目标方向（影响技能覆盖度与专业对口度）</span>
+          <select id="p-role">
+            <option value="">自动（按专业推断）</option>
+          </select>
+        </label>
+
+        <p class="panel-foot muted">同一份输入下，这里的分数与命令行 `npm run score` 完全一致。</p>
+      </aside>
+    </main>
+
+    <datalist id="dl-schools"></datalist>
+    <datalist id="dl-majors"></datalist>
+    <datalist id="dl-skills"></datalist>
+    <datalist id="dl-certs"></datalist>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
