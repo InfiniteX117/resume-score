@@ -3,10 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "在校大学生简历评分 - 确定性评分内核（P0）+ 本地实时评分页（P1）+ PDF 简历自动填表（P2）+ 报告导出与存档对比（P3）",
+  "description": "在校大学生简历评分 - 确定性评分内核（P0）+ 本地实时评分页（P1）+ PDF 简历自动填表（P2）+ 报告导出与存档对比（P3）+ 可部署到 GitHub Pages 的静态版（P4）",
   "scripts": {
     "test": "node --test --test-isolation=none \"tests/*.test.ts\"",
     "dev": "node scripts/serve.ts",
+    "build": "node scripts/build-static.ts",
+    "preview": "node scripts/serve-static.ts",
     "score": "node scripts/score.ts",
     "demo": "node scripts/score.ts --demo",
     "parse-pdf": "node scripts/parse-pdf.ts",

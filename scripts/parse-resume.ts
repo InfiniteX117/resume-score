@@ -7,7 +7,7 @@
 
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
-import { extractPdfText } from '../lib/parse/pdf.ts';
+import { extractPdfText } from '../lib/parse/pdf-node.ts';
 import { parseResumeText } from '../lib/parse/resume-fields.ts';
 
 const args = process.argv.slice(2);

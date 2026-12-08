@@ -2,16 +2,18 @@
 
 面向在校大学生的简历评分内核：输入一份结构化简历，输出 0–100 的总分、五个维度的拆解、扣分理由与提分建议。
 
-> 当前进度：**P0 + P1 + P2 + P3 完成**——评分内核是纯函数，可经 CLI、单元测试、本地网页（表单 + 右栏实时分数）使用；网页支持上传 PDF 简历自动填表（纯规则、只填空位），并能导出带明细的报告、把简历存成文件后再载入对比进步。
+> 当前进度：**P0 + P1 + P2 + P3 + P4 完成**——评分内核是纯函数，可经 CLI、单元测试、本地网页（表单 + 右栏实时分数）使用；网页支持上传 PDF 简历自动填表（纯规则、只填空位），能导出带明细的报告、把简历存成文件后再载入对比进步，还能 `npm run build` 出一份纯静态版直接挂到 GitHub Pages（PDF 解析改在浏览器里做）。
 
 ## 快速开始
 
 ```bash
 cd resume-score
 node --version        # 需要 >= 22.18（直接运行 .ts，无需编译）
-npm test              # 114 条测试（含黄金用例、PDF 抽取、字段识别、报告与存档）
+npm test              # 116 条测试（含黄金用例、PDF 抽取、字段识别、报告与存档、静态构建）
 npm run dev           # 打开本地网页版：http://127.0.0.1:5178
 npm run demo          # 用内置示例简历出报告
+npm run build         # 生成静态版到 dist/（给 GitHub Pages 用）
+npm run preview       # 本地预览静态版：http://127.0.0.1:5179
 node scripts/score.ts tests/fixtures/resume-basic.json        # 打一份真实结构的简历
 node scripts/score.ts tests/fixtures/resume-basic.json --json # 机器可读输出
 node scripts/parse-pdf.ts "C:\path\to\简历.pdf"               # 只看 PDF 抽出来的正文
@@ -71,6 +73,41 @@ node scripts/parse-resume.ts "C:\path\to\简历.pdf"            # 看 PDF → �
   - 观察进步的正常用法：改完一版先「保存存档」，继续改，之后再「载入」旧的那份看差值；改的是存档本身时，点「用这份存档覆盖表单」把内容写回表单再编辑。
 
 > 小提示：浏览器会限制「同一个页面里短时间内连续触发多次下载」，如果你连着点「导出报告」和「保存存档」，第二个可能被静默拦下（下载栏里有提示）。分开点就行。
+
+## 静态版（P4）：挂到 GitHub Pages
+
+不用这台电脑开着服务，别人（或你自己在外面）也能打开用：`npm run build` 把 TS 内核预编译成浏览器能直接 import 的 JS，产出 `dist/`，托管任意静态空间即可。
+
+```bash
+npm run build     # 生成 dist/（约 25 个文件、567 KB，最大的 data/schools.js 348 KB）
+npm run preview   # 本地按「纯静态」方式跑一遍，http://127.0.0.1:5179
+```
+
+**发布到 GitHub Pages**——仓库用的是「`gh-pages` 分支 + 预构建产物」，不依赖 CI，任何权限的令牌都能推：
+
+```bash
+npm run build                                             # 先产出 dist/
+git subtree push --prefix dist origin gh-pages            # 或者直接把 dist/ 内容推到 gh-pages 分支
+```
+
+1. 分支首次推送后，仓库 **Settings → Pages → Source** 选 **Deploy from a branch** → 分支 `gh-pages`、目录 `/ (root)`。
+2. 地址形如 `https://<用户名>.github.io/resume-score/`（本仓库：<https://InfiniteX117.github.io/resume-score/>）。
+3. 每次改完代码重新 `npm run build` 并推一次 `gh-pages` 即可。
+
+想换成「push 自动构建」也可以：把 `deploy/pages.yml` 复制到 `.github/workflows/pages.yml` 再提交——注意 GitHub 只允许**带 `workflow` 权限**的令牌操作工作流文件，网页端直接新建也行。改好后把 Pages 的 Source 切成 **GitHub Actions**。
+
+**静态版和本地版的差别，只有一处**：没有后端 `/api/parse-pdf` 了。
+
+| | 本地版 `npm run dev` | 静态版 `npm run build` |
+| --- | --- | --- |
+| 评分 | 浏览器直接 import TS 内核（服务端现场转译） | 浏览器 import 预编译的 JS 内核（同一份源码） |
+| PDF 导入 | 服务端 `lib/parse/pdf-node.ts`（node:zlib） | 浏览器 `web/pdf-browser.js`（`DecompressionStream`） |
+| 报告 / 存档 / 对比 | 纯前端，无差别 | 同左 |
+
+- 浏览器端解压用 `DecompressionStream`（Chrome / Edge 80+、Safari 16.4+、Firefox 113+）。太旧的浏览器会明确提示「不支持 DecompressionStream」，而不是白屏。
+- 静态版**必须经 HTTP 打开**（Pages、`npm run preview` 都行）；直接双击 `dist/index.html` 用 `file://` 打开会因 ES module 的同源策略失败。
+- 两边的 PDF 解析与字段识别是**同一份** `lib/parse/pdf.ts` + `lib/parse/resume-fields.ts`：Node 端注入 `node:zlib`，浏览器端先用 `listCompressedStreams()` 把所有内容流解压成缓存表再交给同一套同步逻辑，所以识别结果完全一致（本地实测同一份简历：19 个空位、总分 46）。
+- `tests/build-static.test.ts` 专门锁住「静态包不能残留 TS 语法 / 不能有 .ts 导入 / 不能打包 `pdf-node.ts`」——这几类错误在 `npm run dev` 下完全看不出来，只有挂到 Pages 才白屏。
 
 ## 评分口径
 
@@ -187,10 +224,15 @@ resume-score/
     suggestions.ts  按边际收益排序的提分建议
     index.ts        scoreResume() 总入口
   data/             schools.ts / major-map.ts / role-requirements.ts / sample-resume.ts / golden-cases.json
-  scripts/          score.ts（CLI）、print-golden.ts（黄金用例复核）、serve.ts（本地网页服务）、parse-pdf.ts、parse-resume.ts、build-schools.ts（重建院校库）
+  scripts/          score.ts（CLI）、print-golden.ts（黄金用例复核）、serve.ts（本地网页服务）、
+                    serve-static.ts（静态版预览）、build-static.ts（生成 dist/）、parse-pdf.ts、parse-resume.ts、
+                    build-schools.ts（重建院校库）
+  lib/parse/        pdf.ts（纯 JS 的 PDF 文字层抽取）、pdf-node.ts（node:zlib 适配，浏览器不用）、resume-fields.ts（正文 → 字段）
   web/              index.html / styles.css / app.js（表单 + 右栏实时分数，无构建）
                     report-html.js（自包含报告 HTML）、archive.js（存档序列化 / 校验 / 对比）
-  tests/            114 条用例（含黄金回归、HTTP 层、PDF 抽取、字段识别、报告与存档）+ fixtures/resume-basic.json
+                    pdf-browser.js（静态版：用 DecompressionStream 在浏览器里解压 PDF）
+  tests/            116 条用例（含黄金回归、HTTP 层、PDF 抽取、字段识别、报告与存档、静态构建）+ fixtures/resume-basic.json
+  deploy/pages.yml  可选：把 push → 测试 → 构建 → 发布的 GitHub Actions 工作流模板（复制到 .github/workflows/ 生效）
 ```
 
 ## 维护须知
@@ -201,6 +243,7 @@ resume-score/
 4. 相对导入必须带 `.ts` 后缀，只能用可擦除语法（禁 `enum` / `namespace` / 参数属性）——Node 原生跑 TypeScript 的要求。
 5. **改了 `lib/` 或 `data/` 之后要重启 `npm run dev`**：页面里的内核是浏览器直接 `import` 的（刷新即新），但 `/api/score` 与 `/api/parse-pdf` 用的是服务进程**启动时**加载的模块。改完不重启的典型症状是「页面算的是新规则、PDF 导入还按旧院校库」。
 6. **`data/schools.ts` 是生成物**：要改院校库请改 `scripts/build-schools.ts` 再 `node scripts/build-schools.ts` 重建（它会抓教育部名单并校验 985=39 / 211=116 / 双一流=148，数量不对直接报错而不是写出残缺数据）。
+7. **`dist/` 也是生成物**：改完 `lib/`、`data/`、`web/` 都要重新 `npm run build` 才会反映到静态版；它已进 `.gitignore`，由 GitHub Actions 现构建。`lib/parse/pdf.ts` 里不允许 import 任何 `node:` 模块（Node 专用逻辑一律放 `pdf-node.ts`，浏览器不打包那个文件）。
 
 ## 与计划里算例的差异
 
@@ -219,7 +262,7 @@ resume-score/
 - 一本 / 二本没有官方名单，只能用「大学 → 一本、学院 → 二本」近似；页面会标出「近似」并允许手动改层级。院校库已覆盖全国 2890 所，不再需要为常见校手动补录。
 - 硬件 / 嵌入式方向是新增的第 9 个方向（原计划 8 个），因为 EE / 自动化 / 机械类简历没有对口项会被系统性低估。
 - 无 GPA 且无排名时学业表现按 60 中性并有原因。
-- 项目坚持零依赖（起始时本机 npm registry 配置损坏，后来已修好并钉在 `.npmrc`，但代码仍不依赖任何包），因此**没有跑过 `tsc --noEmit` 严格类型检查**；类型正确性依赖人工审查与 114 条测试覆盖。装好 TypeScript 后应补一次全量类型检查。
+- 项目坚持零依赖（起始时本机 npm registry 配置损坏，后来已修好并钉在 `.npmrc`，但代码仍不依赖任何包），因此**没有跑过 `tsc --noEmit` 严格类型检查**；类型正确性依赖人工审查与 116 条测试覆盖。装好 TypeScript 后应补一次全量类型检查。
 - 页面只按桌面浏览器窄到约 900px 的两栏布局调过；再窄会堆叠成单栏（不是重点，未做手机适配）。
 - 报告导出是「HTML + 浏览器打印」，不是直接生成 PDF；存档对比用的是存档里的**分数快照**，规则升级后旧存档的分数不会自动重算（页面上会标出存档的规则版本）。
 - 不做服务端历史库：简历属于个人隐私，存档由用户自己保管文件，服务端不落盘。
@@ -231,6 +274,7 @@ resume-score/
 - DOCX 简历导入（现在只有 PDF 文字层）。
 - 建议面板：内核的 `buildSuggestions()` 已就绪（按边际收益排序），当前按约定不在页面上展示。
 - 多份存档并排对比（现在是一次比一份）。
+- 静态版可再加一层 Service Worker，做到离线可用（现在每次打开都要重新拉 `data/schools.js` 的 348 KB）。
 
 ## 免责声明
 

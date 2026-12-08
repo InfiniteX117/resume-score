@@ -7,7 +7,7 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
-import { extractPdfText } from '../lib/parse/pdf.ts';
+import { extractPdfText } from '../lib/parse/pdf-node.ts';
 
 const args = process.argv.slice(2);
 const file = args.find((arg) => !arg.startsWith('--'));

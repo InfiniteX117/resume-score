@@ -18,3 +18,7 @@ Thumbs.db
 # 报告与存档的导出物（用户数据，不进仓库）
 简历评分报告-*.html
 简历存档-*.json
+
+# 静态版构建产物（由 npm run build 生成，GitHub Actions 里现构建）
+dist/
+

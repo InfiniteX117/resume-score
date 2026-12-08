@@ -1,5 +1,9 @@
 /**
- * 极简 PDF 文字层抽取 —— 零依赖，只用 node:zlib。
+ * 极简 PDF 文字层抽取 —— 零依赖，纯 JS（不 import 任何 node: 模块）。
+ *
+ * 解压能力是注入的：Node 端用 lib/parse/pdf-node.ts 绑定 node:zlib；
+ * 浏览器端先用 lib/parse/pdf-browser 里的 listCompressedStreams() + DecompressionStream()
+ * 把所有内容流预解压成一张缓存表，再把缓存传进来，核心逻辑保持同步。
  *
  * 目标不是做通用 PDF 库，而是把「Word / WPS 导出的简历 PDF」里的文字按阅读顺序取出来，
  * 交给 lib/parse/resume-fields.ts 抽字段。因此刻意只做三件事：
@@ -11,7 +15,15 @@
  * 扫描件（只有 /Subtype /Image 没有文字操作）会被识别成「没有文字层」，由上层提示用户。
  */
 
-import { inflateRawSync, inflateSync } from 'node:zlib';
+/** 同步解压实现：raw=true 表示去掉 zlib 头（Deflate raw） */
+export type InflateFn = (data: Uint8Array, raw: boolean) => Uint8Array;
+
+export interface PdfExtractOptions {
+  /** Node 端传 node:zlib 的 inflateSync / inflateRawSync 包装 */
+  inflate?: InflateFn;
+  /** 浏览器端预解压结果：key 是内容流在文件里的字节偏移 */
+  inflateCache?: Map<number, Uint8Array>;
+}
 
 export interface PdfTextItem {
   page: number;
@@ -34,7 +46,9 @@ export interface PdfExtractResult {
 interface RawObject {
   num: number;
   dict: string;
-  stream: Buffer | null;
+  stream: Uint8Array | null;
+  /** 内容流在文件里的起始字节偏移，浏览器端预解压缓存用它当 key */
+  streamOffset: number;
 }
 
 interface FontInfo {
@@ -50,10 +64,24 @@ function isWhitespace(ch: string): boolean {
   return WS.has(ch);
 }
 
+/** 把一个字节区间按 latin1（每个字节一个字符）解成字符串，分块避免参数过多 */
+function latin1(bytes: Uint8Array, start = 0, end = bytes.length): string {
+  let out = '';
+  const CHUNK = 0x4000;
+  for (let index = start; index < end; index += CHUNK) {
+    out += String.fromCharCode(...bytes.subarray(index, Math.min(index + CHUNK, end)));
+  }
+  return out;
+}
+
 /** 取出一个对象里 `obj` 之后、`endstream`/`endobj` 之前的部分 */
-function splitObject(body: string, buffer: Buffer, bodyStart: number): { dict: string; stream: Buffer | null } {
+function splitObject(
+  body: string,
+  buffer: Uint8Array,
+  bodyStart: number,
+): { dict: string; stream: Uint8Array | null; streamOffset: number } {
   const streamIndex = body.indexOf('stream');
-  if (streamIndex < 0) return { dict: body, stream: null };
+  if (streamIndex < 0) return { dict: body, stream: null, streamOffset: -1 };
 
   const dict = body.slice(0, streamIndex);
   let start = streamIndex + 'stream'.length;
@@ -61,18 +89,19 @@ function splitObject(body: string, buffer: Buffer, bodyStart: number): { dict: s
   if (body[start] === '\n') start += 1;
 
   const end = body.indexOf('endstream', start);
-  if (end < 0) return { dict, stream: null };
+  if (end < 0) return { dict, stream: null, streamOffset: -1 };
 
   let stop = end;
   // 去掉 `endstream` 前那个 EOL（PDF 规范允许 \r\n / \n / \r）
   if (buffer[bodyStart + stop - 1] === 0x0a) stop -= 1;
   if (buffer[bodyStart + stop - 1] === 0x0d) stop -= 1;
 
-  return { dict, stream: buffer.subarray(bodyStart + start, bodyStart + stop) };
+  const from = bodyStart + start;
+  return { dict, stream: buffer.subarray(from, bodyStart + stop), streamOffset: from };
 }
 
-function parseObjects(buffer: Buffer): Map<number, RawObject> {
-  const text = buffer.toString('latin1');
+function parseObjects(buffer: Uint8Array): Map<number, RawObject> {
+  const text = latin1(buffer);
   const objects = new Map<number, RawObject>();
   OBJ_HEADER.lastIndex = 0;
 
@@ -82,8 +111,8 @@ function parseObjects(buffer: Buffer): Map<number, RawObject> {
     const bodyStart = match.index + match[0].length;
     const end = text.indexOf('endobj', bodyStart);
     if (end > bodyStart) {
-      const { dict, stream } = splitObject(text.slice(bodyStart, end), buffer, bodyStart);
-      objects.set(num, { num, dict, stream });
+      const { dict, stream, streamOffset } = splitObject(text.slice(bodyStart, end), buffer, bodyStart);
+      objects.set(num, { num, dict, stream, streamOffset });
     }
     match = OBJ_HEADER.exec(text);
   }
@@ -94,7 +123,7 @@ function hasFilter(object: RawObject, name: string): boolean {
   return object.dict.includes(name);
 }
 
-function decodeStream(object: RawObject, warnings: string[]): Buffer | null {
+function decodeStream(object: RawObject, warnings: string[], options: PdfExtractOptions): Uint8Array | null {
   if (!object.stream) return null;
   const flate = hasFilter(object, 'FlateDecode');
   if (!flate) {
@@ -103,11 +132,20 @@ function decodeStream(object: RawObject, warnings: string[]): Buffer | null {
     }
     return object.stream;
   }
+
+  const cached = options.inflateCache?.get(object.streamOffset);
+  if (cached) return cached;
+
+  if (!options.inflate) {
+    warnings.push('当前环境没有 PDF 解压能力（Node 用 node:zlib，浏览器用 DecompressionStream）');
+    return null;
+  }
+
   try {
-    return inflateSync(object.stream);
+    return options.inflate(object.stream, false);
   } catch {
     try {
-      return inflateRawSync(object.stream);
+      return options.inflate(object.stream, true);
     } catch {
       warnings.push('有内容流解压失败（可能是加密或不常见的压缩方式）');
       return null;
@@ -115,20 +153,37 @@ function decodeStream(object: RawObject, warnings: string[]): Buffer | null {
   }
 }
 
+/**
+ * 列出所有需要解压的内容流（浏览器端用 DecompressionStream 预解压用）。
+ * 注意：只扫「原始 obj 头」能看到的流；/ObjStm 里的流随后由核心自己用缓存解开。
+ */
+export function listCompressedStreams(buffer: Uint8Array): Array<{ key: number; data: Uint8Array }> {
+  const objects = parseObjects(buffer);
+  const list: Array<{ key: number; data: Uint8Array }> = [];
+  for (const object of objects.values()) {
+    if (!object.stream) continue;
+    if (!/FlateDecode/.test(object.dict)) continue;
+    list.push({ key: object.streamOffset, data: object.stream });
+  }
+  return list;
+}
+
 /** /ObjStm 里的对象没有 obj/endobj 头，得先摊平才能找到本该在里面的 Page / Font 字典 */
-function expandObjectStreams(objects: Map<number, RawObject>, warnings: string[]): void {
+function expandObjectStreams(
+  objects: Map<number, RawObject>,
+  warnings: string[],
+  options: PdfExtractOptions,
+): void {
   for (const object of [...objects.values()]) {
     if (!/\/Type\s*\/ObjStm/.test(object.dict)) continue;
-    const data = decodeStream(object, warnings);
+    const data = decodeStream(object, warnings, options);
     if (!data) continue;
 
     const first = Number(/\/First\s+(\d+)/.exec(object.dict)?.[1] ?? '0');
     const count = Number(/\/N\s+(\d+)/.exec(object.dict)?.[1] ?? '0');
     if (!Number.isFinite(first) || !Number.isFinite(count) || count <= 0) continue;
 
-    const header = data
-      .subarray(0, first)
-      .toString('latin1')
+    const header = latin1(data, 0, first)
       .trim()
       .split(/\s+/)
       .map((part) => Number(part));
@@ -141,7 +196,7 @@ function expandObjectStreams(objects: Map<number, RawObject>, warnings: string[]
       const from = first + offset;
       const to = nextOffset === undefined ? data.length : first + nextOffset;
       if (to <= from || from >= data.length) continue;
-      objects.set(num, { num, dict: data.subarray(from, to).toString('latin1'), stream: null });
+      objects.set(num, { num, dict: latin1(data, from, to), stream: null, streamOffset: -1 });
     }
   }
 }
@@ -241,13 +296,18 @@ function parseToUnicodeCMap(source: string): Map<number, string> {
 
 function resolveObject(objects: Map<number, RawObject>, dict: string, key: string): RawObject | null {
   const inline = dictInline(dict, key);
-  if (inline) return { num: -1, dict: inline, stream: null };
+  if (inline) return { num: -1, dict: inline, stream: null, streamOffset: -1 };
   const ref = dictRef(dict, key);
   if (ref === null) return null;
   return objects.get(ref) ?? null;
 }
 
-function fontInfo(objects: Map<number, RawObject>, fontNum: number, warnings: string[]): FontInfo {
+function fontInfo(
+  objects: Map<number, RawObject>,
+  fontNum: number,
+  warnings: string[],
+  options: PdfExtractOptions,
+): FontInfo {
   const font = objects.get(fontNum);
   if (!font) return { cmap: null, codeBytes: 1 };
 
@@ -257,10 +317,10 @@ function fontInfo(objects: Map<number, RawObject>, fontNum: number, warnings: st
   const toUnicode = resolveObject(objects, font.dict, 'ToUnicode');
   if (!toUnicode) return { cmap: null, codeBytes };
 
-  const data = decodeStream(toUnicode, warnings);
+  const data = decodeStream(toUnicode, warnings, options);
   if (!data) return { cmap: null, codeBytes };
 
-  return { cmap: parseToUnicodeCMap(data.toString('latin1')), codeBytes };
+  return { cmap: parseToUnicodeCMap(latin1(data)), codeBytes };
 }
 
 /** 提取某一页的「资源名 → 字体」映射（/F1 → FontInfo） */
@@ -268,6 +328,7 @@ function pageFonts(
   objects: Map<number, RawObject>,
   pageDict: string,
   warnings: string[],
+  options: PdfExtractOptions,
 ): Map<string, FontInfo> {
   const fonts = new Map<string, FontInfo>();
 
@@ -283,7 +344,7 @@ function pageFonts(
     const name = match[1];
     const num = Number(match[2]);
     if (name === undefined || !Number.isFinite(num)) continue;
-    fonts.set(name, fontInfo(objects, num, warnings));
+    fonts.set(name, fontInfo(objects, num, warnings, options));
   }
   return fonts;
 }
@@ -316,7 +377,12 @@ function orderedPages(objects: Map<number, RawObject>): Array<{ num: number; dic
   return pages;
 }
 
-function pageContent(objects: Map<number, RawObject>, pageDict: string, warnings: string[]): string {
+function pageContent(
+  objects: Map<number, RawObject>,
+  pageDict: string,
+  warnings: string[],
+  options: PdfExtractOptions,
+): string {
   const chunks: string[] = [];
 
   // /Contents 有三种写法：单个 `7 0 R`、内联数组 `[7 0 R 30 0 R]`、指向数组对象的 `7 0 R`。
@@ -343,8 +409,8 @@ function pageContent(objects: Map<number, RawObject>, pageDict: string, warnings
   for (const num of numbers) {
     const object = objects.get(num);
     if (!object) continue;
-    const data = decodeStream(object, warnings);
-    if (data) chunks.push(data.toString('latin1'));
+    const data = decodeStream(object, warnings, options);
+    if (data) chunks.push(latin1(data));
   }
   return chunks.join('\n');
 }
@@ -723,26 +789,26 @@ function itemsToText(items: PdfTextItem[]): string {
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-export function extractPdfText(buffer: Buffer): PdfExtractResult {
+export function extractPdfText(buffer: Uint8Array, options: PdfExtractOptions = {}): PdfExtractResult {
   const warnings: string[] = [];
 
-  if (buffer.subarray(0, 5).toString('latin1') !== '%PDF-') {
+  if (!(buffer instanceof Uint8Array) || latin1(buffer, 0, Math.min(5, buffer.length)) !== '%PDF-') {
     return { pageCount: 0, text: '', items: [], hasTextLayer: false, warnings: ['不是 PDF 文件（缺少 %PDF- 文件头）'] };
   }
-  if (/\/Encrypt\b/.test(buffer.toString('latin1'))) {
+  if (/\/Encrypt\b/.test(latin1(buffer))) {
     return { pageCount: 0, text: '', items: [], hasTextLayer: false, warnings: ['PDF 已加密，需要先去掉密码保护'] };
   }
 
   const objects = parseObjects(buffer);
-  expandObjectStreams(objects, warnings);
+  expandObjectStreams(objects, warnings, options);
 
   const pages = orderedPages(objects);
   const items: PdfTextItem[] = [];
 
   pages.forEach((page, index) => {
-    const content = pageContent(objects, page.dict, warnings);
+    const content = pageContent(objects, page.dict, warnings, options);
     if (content === '') return;
-    const fonts = pageFonts(objects, page.dict, warnings);
+    const fonts = pageFonts(objects, page.dict, warnings, options);
     items.push(...extractPageItems(index + 1, content, fonts));
   });
 

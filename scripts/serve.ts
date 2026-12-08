@@ -22,7 +22,7 @@ import { dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { RULE_VERSION } from '../lib/scoring/config.ts';
 import { scoreResume } from '../lib/scoring/index.ts';
-import { extractPdfText } from '../lib/parse/pdf.ts';
+import { extractPdfText } from '../lib/parse/pdf-node.ts';
 import { parseResumeText } from '../lib/parse/resume-fields.ts';
 import type { ResumeProfile } from '../lib/scoring/types.ts';
 

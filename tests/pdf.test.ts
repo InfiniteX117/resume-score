@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 
-import { extractPdfText } from '../lib/parse/pdf.ts';
+import { extractPdfText } from '../lib/parse/pdf-node.ts';
 
 interface PdfObject {
   num: number;

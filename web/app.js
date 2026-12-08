@@ -21,6 +21,7 @@ import { SKILLS } from '../data/role-requirements.ts';
 import { MAJOR_RULES } from '../data/major-map.ts';
 import { buildReportHtml, reportFileName } from './report-html.js';
 import { archiveFileName, diffReports, parseArchive, toArchive } from './archive.js';
+import { parseResumeText } from '../lib/parse/resume-fields.ts';
 
 /* ============================ 状态 ============================ */
 
@@ -1015,11 +1016,19 @@ function setImportStatus(text, tone = '') {
 }
 
 async function requestParsePdf(file) {
-  const response = await fetch('/api/parse-pdf', {
-    method: 'POST',
-    headers: { 'content-type': 'application/pdf' },
-    body: file,
-  });
+  let response = null;
+  try {
+    response = await fetch('/api/parse-pdf', {
+      method: 'POST',
+      headers: { 'content-type': 'application/pdf' },
+      body: file,
+    });
+  } catch {
+    // 没有后端（静态托管在 GitHub Pages 时）：改在浏览器里解析
+    return parsePdfInBrowser(file);
+  }
+
+  if (response.status === 404 || response.status === 405) return parsePdfInBrowser(file);
 
   let payload = null;
   try {
@@ -1032,6 +1041,32 @@ async function requestParsePdf(file) {
     throw new Error(payload?.error ?? `服务端返回 ${response.status}`);
   }
   return payload.parse;
+}
+
+/**
+ * 静态版的解析路径：浏览器里解压 PDF 文字层 → 同一条规则抽字段。
+ * 和 Node 端走的是同一份 lib/parse/pdf.ts + resume-fields.ts，结果一致。
+ */
+async function parsePdfInBrowser(file) {
+  const { extractPdfTextInBrowser } = await import('./pdf-browser.js');
+  const buffer = new Uint8Array(await file.arrayBuffer());
+  const extracted = await extractPdfTextInBrowser(buffer);
+
+  if (!extracted.hasTextLayer) {
+    throw new Error('这份 PDF 没有文字层（多半是扫描件或图片版）：请用 Word / WPS 另存为 PDF 再传');
+  }
+
+  const parsed = parseResumeText(extracted.text);
+  return {
+    pageCount: extracted.pageCount,
+    hasTextLayer: true,
+    charCount: extracted.text.length,
+    warnings: extracted.warnings,
+    text: extracted.text,
+    fields: parsed.profile,
+    hits: parsed.hits,
+    notes: parsed.notes,
+  };
 }
 
 /**
