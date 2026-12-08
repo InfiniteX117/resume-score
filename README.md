@@ -79,7 +79,7 @@ node scripts/parse-resume.ts "C:\path\to\简历.pdf"            # 看 PDF → �
 不用这台电脑开着服务，别人（或你自己在外面）也能打开用：`npm run build` 把 TS 内核预编译成浏览器能直接 import 的 JS，产出 `dist/`，托管任意静态空间即可。
 
 ```bash
-npm run build     # 生成 dist/（约 25 个文件、567 KB，最大的 data/schools.js 348 KB）
+npm run build     # 生成 dist/（约 24 个文件、554 KB，最大的 data/schools.js 348 KB）
 npm run preview   # 本地按「纯静态」方式跑一遍，http://127.0.0.1:5179
 ```
 
@@ -108,6 +108,7 @@ git subtree push --prefix dist origin gh-pages            # 或者直接把 dist
 - 静态版**必须经 HTTP 打开**（Pages、`npm run preview` 都行）；直接双击 `dist/index.html` 用 `file://` 打开会因 ES module 的同源策略失败。
 - 两边的 PDF 解析与字段识别是**同一份** `lib/parse/pdf.ts` + `lib/parse/resume-fields.ts`：Node 端注入 `node:zlib`，浏览器端先用 `listCompressedStreams()` 把所有内容流解压成缓存表再交给同一套同步逻辑，所以识别结果完全一致（本地实测同一份简历：19 个空位、总分 46）。
 - `tests/build-static.test.ts` 专门锁住「静态包不能残留 TS 语法 / 不能有 .ts 导入 / 不能打包 `pdf-node.ts`」——这几类错误在 `npm run dev` 下完全看不出来，只有挂到 Pages 才白屏。
+- 静态构建会在 `dist/index.html` 的 `<head>` 里写 `<meta name="resume-score-build" content="static">`，页面看到它就**直接走浏览器解析，不碰 `/api/parse-pdf`**。原因是实测发现：GitHub Pages 对 POST **既不给 405 也不报错，请求就一直挂着**——只靠 `try/catch` + 状态码判断会让「正在解析…」永远停在那里。没有标记的场合（比如把 `dist/` 放到别的托管）也有 2.5 秒超时兜底，超时后同样回落到浏览器解析。
 
 ## 评分口径
 
